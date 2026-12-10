@@ -1,11 +1,11 @@
 name: Deploy
 
-# Builds the image, pushes it to GitHub Container Registry, then updates the VPS.
+# Builds the image, pushes it to GitHub Container Registry, then updates the VPS over SSH.
+# Only for servers set up in /opt/datascout (see README). It runs when started by hand from the
+# Actions tab, not on every push: the Hostinger Docker Manager project updates itself from the branch
+# on restart (deploy/docker-compose.hostinger.yml), and without the secrets below this job would fail.
 # Required repository secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY.
-# The app must already be set up once on the server in /opt/datascout (see README).
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:

@@ -97,9 +97,11 @@ domain to it and issues the HTTPS certificate (resolver `letsencrypt`, entrypoin
 
 ### Automatic deploys
 
-[.github/workflows/deploy.yml](.github/workflows/deploy.yml) runs on every push to `main`: it type-checks,
-tests, builds the image, pushes it to GitHub Container Registry and updates the server over SSH.
-Add these repository secrets (Settings → Secrets and variables → Actions):
+[.github/workflows/ci.yml](.github/workflows/ci.yml) type-checks, tests and builds `main` and every pull
+request. For a server set up in `/opt/datascout`, [.github/workflows/deploy.yml](.github/workflows/deploy.yml)
+builds the image, pushes it to GitHub Container Registry and updates the server over SSH. Start it by hand
+from the Actions tab (*Deploy > Run workflow*) after adding these repository secrets
+(Settings → Secrets and variables → Actions):
 
 | Secret | Value |
 |---|---|
