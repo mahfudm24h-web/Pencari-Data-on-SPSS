@@ -1,4 +1,4 @@
-import { BpsOption, BpsRecommendation, DatasetSummary, ProviderInfo, Quota, SearchMode, SPSSDataset, User } from '../types';
+import { BpsOption, BpsRecommendation, DatasetSummary, InviteCode, ProviderInfo, Quota, SearchMode, SPSSDataset, User } from '../types';
 
 export class ApiError extends Error {
   constructor(message: string, public status: number) {
@@ -33,11 +33,11 @@ const post = <T>(path: string, body: unknown) =>
   request<T>(path, { method: 'POST', body: JSON.stringify(body) });
 
 export const api = {
-  me: () => request<{ user: User | null; allowRegistration: boolean }>('/api/auth/me'),
+  me: () => request<{ user: User | null; allowRegistration: boolean; inviteRequired?: boolean }>('/api/auth/me'),
   login: (email: string, password: string) =>
     post<{ user: User }>('/api/auth/login', { email, password }),
-  register: (name: string, email: string, password: string) =>
-    post<{ user: User }>('/api/auth/register', { name, email, password }),
+  register: (name: string, email: string, password: string, inviteCode?: string) =>
+    post<{ user: User }>('/api/auth/register', { name, email, password, inviteCode }),
   logout: () => post<{ ok: true }>('/api/auth/logout', {}),
 
   providers: () => request<{ providers: ProviderInfo[]; bps: boolean; quota: Quota }>('/api/providers'),
@@ -58,6 +58,14 @@ export const api = {
       post<BpsRecommendation>('/api/bps/recommend', { query, provider, domain }),
     dataset: (domain: string, variable: string, periods: string[]) =>
       post<SPSSDataset>('/api/bps/dataset', { domain, variable, periods }),
+  },
+
+  admin: {
+    invites: () =>
+      request<{ invites: InviteCode[]; inviteRequired: boolean; allowRegistration: boolean }>('/api/admin/invites'),
+    createInvite: (options: { maxUses: number; expiresInDays: number; note: string }) =>
+      post<{ invite: InviteCode }>('/api/admin/invites', options),
+    revokeInvite: (id: number) => post<{ invite: InviteCode }>(`/api/admin/invites/${id}/revoke`, {}),
   },
 
   listDatasets: () => request<{ datasets: DatasetSummary[] }>('/api/datasets'),

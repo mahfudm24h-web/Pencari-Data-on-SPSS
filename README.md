@@ -37,11 +37,16 @@ docker run -d --name datascout-db -p 5432:5432 \
 Tables are created automatically on start. The **first account that registers becomes the administrator**
 and has no daily search limit.
 
+After that, new accounts need an **invite code**. The administrator makes codes from **Undangan** in the
+top bar: choose how many times a code may be used (default 1) and for how many days (default 30, 0 = no
+limit), then share the code or its link (`https://<APP_DOMAIN>/?invite=CODE`, which opens sign-up with the
+code filled in). A code can be revoked at any time; accounts already made with it keep working.
+
 | Command | What it does |
 |---|---|
 | `npm run dev` | Development server with hot reload |
 | `npm run lint` | Type check |
-| `npm test` | Unit tests (number parsing, dataset validation, BPS response parsing) |
+| `npm test` | Unit tests (number parsing, dataset validation, BPS response parsing, invite codes). With `TEST_DATABASE_URL` set to an empty, disposable PostgreSQL database it also tests sign-up with invite codes end to end. |
 | `npm run build` | Build the frontend (`dist/`) and server (`dist-server/`) |
 | `npm start` | Run the production build |
 
@@ -55,6 +60,7 @@ All settings are environment variables; see [.env.example](.env.example).
 | `BPS_API_KEY` | Optional. Turns on the direct BPS source. |
 | `GEMINI_MODEL_FAST`, `GEMINI_MODEL_DEEP`, `CLAUDE_MODEL` | Model overrides. |
 | `ALLOW_REGISTRATION` | `false` closes sign-up (the first account can always be created). |
+| `INVITE_REQUIRED` | Default `true`: new accounts need an invite code from the administrator. `false` lets anyone sign up. |
 | `DAILY_SEARCH_LIMIT`, `DAILY_DEEP_LIMIT`, `DAILY_CHAT_LIMIT` | Per-user limits per 24 hours (searches, deep searches, assistant questions). |
 | `DATABASE_URL` | PostgreSQL connection string (set automatically in Docker). |
 
@@ -85,8 +91,9 @@ domain to it and issues the HTTPS certificate (resolver `letsencrypt`, entrypoin
    docker compose up -d --build
    ```
 
-4. Open `https://<APP_DOMAIN>` and register. That first account is the administrator. Once your users have
-   registered, set `ALLOW_REGISTRATION=false` in `.env` and run `docker compose up -d`.
+4. Open `https://<APP_DOMAIN>` and register. That first account is the administrator. Invite everyone else
+   with codes from **Undangan**, or set `ALLOW_REGISTRATION=false` in `.env` and run `docker compose up -d`
+   to close sign-up completely.
 
 ### Automatic deploys
 

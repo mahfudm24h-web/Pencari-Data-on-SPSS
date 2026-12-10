@@ -57,6 +57,20 @@ export interface User {
   role: 'user' | 'admin';
 }
 
+export interface InviteCode {
+  id: number;
+  /** Shown as two groups, e.g. "K7QPM-W3ZRD". */
+  code: string;
+  note: string;
+  maxUses: number;
+  usedCount: number;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+  createdBy: string | null;
+  status: 'active' | 'used' | 'expired' | 'revoked';
+}
+
 export interface BpsOption {
   id: string;
   name: string;
