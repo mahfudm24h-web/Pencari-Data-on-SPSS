@@ -34,6 +34,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run lint
-      - run: npm test
+      # `npm run build` type-checks and runs the tests first (prebuild).
       - run: npm run build
+      - run: npm run test:deploy

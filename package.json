@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch server/index.ts",
+    "prebuild": "npm run lint && npm test",
     "build": "vite build && esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-server/index.js",
     "start": "NODE_ENV=production node dist-server/index.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test server/*.test.ts"
+    "test": "tsx --test server/*.test.ts",
+    "test:deploy": "tsx --test deploy/*.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

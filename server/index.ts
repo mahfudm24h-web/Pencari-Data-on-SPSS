@@ -9,6 +9,7 @@ import { recommendBps } from "./bpsRecommend";
 import { config } from "./config";
 import { normalizeDataset } from "./dataset";
 import { migrate, pool } from "./db";
+import { dropRootPrivileges } from "./privileges";
 import { availableProviders, getProvider } from "./providers";
 import { assistantSystemPrompt } from "./providers/prompt";
 import { ChatTurn, ProviderError, SearchMode } from "./providers/types";
@@ -29,6 +30,11 @@ async function usageToday(userId: number): Promise<{ total: number; deep: number
 }
 
 async function main() {
+  // Older Hostinger compose files start the server as root; it never needs that.
+  const drop = dropRootPrivileges();
+  if (drop.status === "dropped") console.log(`Running as user ${drop.user} instead of root.`);
+  if (drop.status === "failed") console.error(`Warning: still running as root (${drop.error}).`);
+
   await migrate();
   await pool.query("DELETE FROM sessions WHERE expires_at < now()");
 
