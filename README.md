@@ -95,6 +95,22 @@ domain to it and issues the HTTPS certificate (resolver `letsencrypt`, entrypoin
    with codes from **Undangan**, or set `ALLOW_REGISTRATION=false` in `.env` and run `docker compose up -d`
    to close sign-up completely.
 
+### Hostinger Docker Manager without a build step
+
+hPanel's Docker Manager runs `docker compose up` without building, so
+[deploy/docker-compose.hostinger.yml](deploy/docker-compose.hostinger.yml) uses the plain `node:22-alpine`
+image and the app container builds the app itself from `REPO_URL` and `REPO_REF` (default `main`).
+Restarting the project is enough to deploy the newest commit:
+
+- The current version keeps serving while the new commit is built, then the switch takes a few seconds.
+- `npm run build` type-checks and runs the tests first. If they fail, the current version stays and that
+  commit is not built again on the next restart (set `REBUILD=1` to try it anyway).
+- If the new build does not answer `/api/health` within two minutes, the previous build comes back.
+- Only installing `git` runs as root; the build and the app run as the `node` user.
+
+The start script is [deploy/hostinger-start.sh](deploy/hostinger-start.sh). The compose file carries a
+copy of it without comments, and `npm run test:deploy` checks that the two match and tests the script.
+
 ### Automatic deploys
 
 [.github/workflows/ci.yml](.github/workflows/ci.yml) type-checks, tests and builds `main` and every pull

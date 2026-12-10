@@ -1,11 +1,16 @@
 # Variant for panels that only run `docker compose up --no-build` (Hostinger Docker Manager).
 # It needs no prebuilt image: the app container clones the repository, builds it and keeps the result
-# in a volume. On every start it checks the branch and rebuilds if there is a newer commit, so
-# restarting the project updates the app. A failed build keeps the previous version running.
+# in a volume. On every start it checks the branch and builds a newer commit while the current version
+# keeps serving. Builds and the app run as the unprivileged node user, and `npm run build` type-checks
+# and tests first. A failed build, or a new build that does not answer /api/health, leaves the previous
+# version running. The start script below is deploy/hostinger-start.sh without its comments; edit that
+# file and copy it here (deploy/start.test.ts checks that they match).
 # Same settings as docker-compose.yml; see .env.example.
 services:
   app:
     image: node:22-alpine
+    # A tiny init process forwards stop signals and reaps finished build processes.
+    init: true
     restart: unless-stopped
     working_dir: /srv
     depends_on:
@@ -17,29 +22,132 @@ services:
       - sh
       - -c
       - |
-        set -e
-        # Rebuild when nothing is built yet, when REBUILD=1, or when the branch has a newer commit
-        # than the one that was built. Restarting the project is therefore enough to update the app.
-        want=""
-        if apk add --no-cache git >/dev/null 2>&1; then
-          want=$$(git ls-remote "$$REPO_URL" "$$REPO_REF" 2>/dev/null | head -n 1 | cut -f1) || want=""
+        cat > /tmp/datascout-start.sh <<'SCRIPT'
+        set -u
+        SRV="$${SRV:-/srv}"
+        APP_USER="$${APP_USER:-node}"
+        PORT="$${PORT:-3000}"
+        HEALTH_WAIT="$${HEALTH_WAIT:-120}"
+        log() { echo "datascout: $$*"; }
+        if [ "$$(id -u)" = 0 ]; then
+          apk add --no-cache git su-exec >/dev/null 2>&1 || log "could not install git and su-exec; using what is there"
+          mkdir -p "$$SRV"
+          find "$$SRV" ! -user "$$APP_USER" -exec chown "$$APP_USER:$$APP_USER" {} +
+          if command -v su-exec >/dev/null 2>&1; then
+            exec su-exec "$$APP_USER" sh "$$0"
+          fi
+          exec su -s /bin/sh "$$APP_USER" -c "exec sh '$$0'"
         fi
-        have=$$(cat /srv/app/.built-commit 2>/dev/null || true)
-        if [ ! -f /srv/app/dist-server/index.js ] || [ "$${REBUILD:-}" = "1" ] || { [ -n "$$want" ] && [ "$$want" != "$$have" ]; }; then
-          echo "Building $$REPO_REF ($${want:-commit unknown})"
-          rm -rf /srv/build
-          # Build in a separate folder so a failed build leaves the running version untouched.
-          if git clone --depth 1 --branch "$$REPO_REF" "$$REPO_URL" /srv/build && cd /srv/build && npm ci && npm run build && npm prune --omit=dev; then
-            git -C /srv/build rev-parse HEAD > /srv/build/.built-commit
-            cd /srv && rm -rf /srv/app && mv /srv/build /srv/app
+        export npm_config_cache="$$SRV/.cache/npm"
+        export npm_config_update_notifier=false
+        cd "$$SRV" || exit 1
+        app_pid=""
+        build_pid=""
+        start_app() {
+          (cd "$$1" && NODE_ENV=production exec node dist-server/index.js) &
+          app_pid=$$!
+        }
+        stop_app() {
+          if [ -n "$$app_pid" ]; then
+            kill -TERM "$$app_pid" 2>/dev/null
+            wait "$$app_pid" 2>/dev/null
+            app_pid=""
+          fi
+        }
+        app_healthy() {
+          waited=0
+          while [ "$$waited" -lt "$$HEALTH_WAIT" ]; do
+            kill -0 "$$app_pid" 2>/dev/null || return 1
+            if node -e 'fetch("http://127.0.0.1:" + process.env.PORT + "/api/health").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))' 2>/dev/null; then
+              return 0
+            fi
+            sleep 2
+            waited=$$((waited + 2))
+          done
+          return 1
+        }
+        built() { [ -f "$$1/dist-server/index.js" ]; }
+        build_next() {
+          rm -rf "$$SRV/build"
+          git clone -q --depth 1 --branch "$$REPO_REF" "$$REPO_URL" "$$SRV/build" || return 1
+          cd "$$SRV/build" || return 1
+          git rev-parse HEAD > "$$SRV/.building-commit"
+          npm ci --no-audit --no-fund || return 1
+          npm run build || return 1
+          npm prune --omit=dev --no-audit --no-fund || return 1
+          built . || return 1
+          git rev-parse HEAD > .built-commit
+        }
+        trap '[ -n "$$build_pid" ] && kill "$$build_pid" 2>/dev/null; stop_app; exit 0' TERM INT
+        want=""
+        if command -v git >/dev/null 2>&1; then
+          want=$$(git ls-remote "$$REPO_URL" "$$REPO_REF" 2>/dev/null | head -n 1 | cut -f1)
+        fi
+        have=$$(cat "$$SRV/app/.built-commit" 2>/dev/null || true)
+        failed=$$(cat "$$SRV/.failed-commit" 2>/dev/null || true)
+        reason=""
+        if ! built "$$SRV/app"; then
+          reason="nothing is built yet"
+        elif [ "$${REBUILD:-}" = "1" ]; then
+          reason="REBUILD=1"
+        elif [ -n "$$want" ] && [ "$$want" != "$$have" ]; then
+          if [ "$$want" = "$$failed" ]; then
+            log "commit $$want of $$REPO_REF failed before; keeping $${have:-the current build} (set REBUILD=1 to try again)"
           else
-            echo "Build failed; keeping the previous version." >&2
-            cd /srv && rm -rf /srv/build
-            [ -f /srv/app/dist-server/index.js ] || exit 1
+            reason="$$REPO_REF has a newer commit"
           fi
         fi
-        cd /srv/app
-        NODE_ENV=production exec node dist-server/index.js
+        if [ -n "$$reason" ]; then
+          log "building $$REPO_REF ($${want:-commit unknown}): $$reason"
+          if built "$$SRV/app"; then
+            log "serving $${have:-the current build} while building"
+            start_app "$$SRV/app"
+          fi
+          rm -f "$$SRV/.building-commit"
+          build_next &
+          build_pid=$$!
+          wait "$$build_pid"
+          status=$$?
+          build_pid=""
+          next=$$(cat "$$SRV/.building-commit" 2>/dev/null || true)
+          next="$${next:-$$want}"
+          rm -f "$$SRV/.building-commit"
+          if [ "$$status" -ne 0 ]; then
+            rm -rf "$$SRV/build"
+            [ -n "$$next" ] && echo "$$next" > "$$SRV/.failed-commit"
+            if [ -z "$$app_pid" ]; then
+              log "build of $${next:-$$REPO_REF} failed and there is no earlier build to run"
+              exit 1
+            fi
+            log "build of $${next:-$$REPO_REF} failed; still serving $${have:-the current build}"
+          else
+            stop_app
+            rm -rf "$$SRV/previous"
+            if [ -d "$$SRV/app" ]; then mv "$$SRV/app" "$$SRV/previous"; fi
+            mv "$$SRV/build" "$$SRV/app"
+            start_app "$$SRV/app"
+            if app_healthy; then
+              rm -f "$$SRV/.failed-commit"
+              log "now serving $$next"
+            elif built "$$SRV/previous"; then
+              log "new build $$next did not answer /api/health; going back to $${have:-the previous build}"
+              stop_app
+              echo "$$next" > "$$SRV/.failed-commit"
+              rm -rf "$$SRV/failed"
+              mv "$$SRV/app" "$$SRV/failed"
+              mv "$$SRV/previous" "$$SRV/app"
+              start_app "$$SRV/app"
+            else
+              log "new build $$next is not answering /api/health yet and there is no earlier build; leaving it running"
+            fi
+          fi
+        fi
+        if [ -z "$$app_pid" ]; then
+          start_app "$$SRV/app"
+        fi
+        wait "$$app_pid"
+        SCRIPT
+        exec sh /tmp/datascout-start.sh
     environment:
       PORT: "3000"
       REPO_URL: ${REPO_URL:-https://github.com/mahfudm24h-web/Pencari-Data-on-SPSS.git}
