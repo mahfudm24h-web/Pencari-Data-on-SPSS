@@ -9,6 +9,8 @@
 services:
   app:
     image: node:22-alpine
+    # A tiny init process forwards stop signals and reaps finished build processes.
+    init: true
     restart: unless-stopped
     working_dir: /srv
     depends_on:
