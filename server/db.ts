@@ -48,6 +48,20 @@ CREATE TABLE IF NOT EXISTS search_logs (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS search_logs_user_idx ON search_logs(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS invite_codes (
+  id         SERIAL PRIMARY KEY,
+  code       TEXT NOT NULL UNIQUE,
+  note       TEXT NOT NULL DEFAULT '',
+  max_uses   INTEGER NOT NULL DEFAULT 1 CHECK (max_uses > 0),
+  used_count INTEGER NOT NULL DEFAULT 0 CHECK (used_count >= 0),
+  expires_at TIMESTAMPTZ,
+  revoked_at TIMESTAMPTZ,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Which invite an account signed up with (empty for the administrator and older accounts).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS invite_code_id INTEGER REFERENCES invite_codes(id) ON DELETE SET NULL;
 `;
 
 /** Creates tables if missing. Retries while the database container is still starting. */

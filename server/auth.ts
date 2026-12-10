@@ -5,6 +5,8 @@ import type { NextFunction, Request, Response } from "express";
 import rateLimit from "express-rate-limit";
 import { config } from "./config";
 import { pool } from "./db";
+import { normalizeInviteCode } from "./inviteCodes";
+import { claimInvite } from "./invites";
 
 export interface AuthUser {
   id: number;
@@ -73,9 +75,17 @@ export async function loadUser(req: Request, _res: Response, next: NextFunction)
   }
 }
 
+export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+  if (req.user?.role !== "admin") {
+    res.status(403).json({ error: "Hanya administrator yang bisa membuka halaman ini." });
+    return;
+  }
+  next();
+}
+
 export function requireUser(req: Request, res: Response, next: NextFunction): void {
   if (!req.user) {
-    res.status(401).json({ error: "Please sign in." });
+    res.status(401).json({ error: "Silakan masuk terlebih dahulu." });
     return;
   }
   next();
@@ -86,13 +96,19 @@ const authLimiter = rateLimit({
   limit: 20,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many attempts. Please wait a few minutes and try again." },
+  message: { error: "Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi." },
 });
 
 export const authRouter = Router();
 
-authRouter.get("/me", (req, res) => {
-  res.json({ user: req.user ?? null, allowRegistration: config.allowRegistration });
+authRouter.get("/me", async (req, res) => {
+  let inviteRequired = false;
+  if (config.allowRegistration && config.inviteRequired) {
+    // The very first account (the administrator) needs no code, so only ask once someone exists.
+    const { rows } = await pool.query("SELECT EXISTS (SELECT 1 FROM users) AS any");
+    inviteRequired = rows[0].any;
+  }
+  res.json({ user: req.user ?? null, allowRegistration: config.allowRegistration, inviteRequired });
 });
 
 authRouter.post("/register", authLimiter, async (req, res) => {
@@ -101,35 +117,67 @@ authRouter.post("/register", authLimiter, async (req, res) => {
   const password = typeof req.body?.password === "string" ? req.body.password : "";
 
   if (!EMAIL_RE.test(email) || email.length > 200) {
-    return res.status(400).json({ error: "Please enter a valid email address." });
+    return res.status(400).json({ error: "Masukkan alamat email yang benar." });
   }
-  if (!name) return res.status(400).json({ error: "Please enter your name." });
+  if (!name) return res.status(400).json({ error: "Masukkan nama Anda." });
   if (password.length < 8 || password.length > 200) {
-    return res.status(400).json({ error: "Password must be at least 8 characters." });
+    return res.status(400).json({ error: "Kata sandi minimal 8 karakter." });
   }
 
-  const { rows: countRows } = await pool.query("SELECT count(*)::int AS n FROM users");
-  const isFirstUser = countRows[0].n === 0;
-  // The first account becomes the administrator and can always be created.
-  if (!isFirstUser && !config.allowRegistration) {
-    return res.status(403).json({ error: "Registration is closed. Ask the administrator for an account." });
-  }
-
+  const inviteCode = normalizeInviteCode(req.body?.inviteCode);
   const passwordHash = await bcrypt.hash(password, 12);
+
+  const client = await pool.connect();
+  let user: AuthUser;
   try {
-    const { rows } = await pool.query(
-      `INSERT INTO users (email, name, password_hash, role) VALUES ($1, $2, $3, $4)
+    await client.query("BEGIN");
+    // Only one registration at a time decides who is the first account (the administrator).
+    await client.query("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE");
+    const { rows: countRows } = await client.query("SELECT count(*)::int AS n FROM users");
+    const isFirstUser = countRows[0].n === 0;
+
+    let inviteId: number | null = null;
+    // The first account becomes the administrator and can always be created.
+    if (!isFirstUser) {
+      if (!config.allowRegistration) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({ error: "Pendaftaran ditutup. Minta akun kepada administrator." });
+      }
+      if (config.inviteRequired) {
+        if (!inviteCode) {
+          await client.query("ROLLBACK");
+          return res.status(403).json({ error: "Masukkan kode undangan dari administrator." });
+        }
+        inviteId = await claimInvite(client, inviteCode);
+        if (!inviteId) {
+          await client.query("ROLLBACK");
+          return res.status(403).json({
+            error: "Kode undangan tidak berlaku. Mungkin salah ketik, sudah terpakai, kedaluwarsa, atau dicabut.",
+          });
+        }
+      }
+    }
+
+    const { rows } = await client.query(
+      `INSERT INTO users (email, name, password_hash, role, invite_code_id) VALUES ($1, $2, $3, $4, $5)
        RETURNING id, email, name, role`,
-      [email, name, passwordHash, isFirstUser ? "admin" : "user"]
+      [email, name, passwordHash, isFirstUser ? "admin" : "user", inviteId]
     );
-    await startSession(res, rows[0].id);
-    return res.status(201).json({ user: rows[0] });
+    await client.query("COMMIT");
+    user = rows[0];
   } catch (err) {
+    // Rolling back also returns the invite's place if the account could not be created.
+    await client.query("ROLLBACK").catch(() => undefined);
     if ((err as { code?: string }).code === "23505") {
-      return res.status(409).json({ error: "An account with this email already exists." });
+      return res.status(409).json({ error: "Email ini sudah terdaftar." });
     }
     throw err;
+  } finally {
+    client.release();
   }
+
+  await startSession(res, user.id);
+  return res.status(201).json({ user });
 });
 
 authRouter.post("/login", authLimiter, async (req, res) => {
@@ -143,7 +191,7 @@ authRouter.post("/login", authLimiter, async (req, res) => {
   const user = rows[0];
   // Compare against a dummy hash when the user is unknown so timing does not reveal it.
   const ok = (await bcrypt.compare(password, user?.password_hash ?? DUMMY_HASH)) && Boolean(user);
-  if (!ok) return res.status(401).json({ error: "Incorrect email or password." });
+  if (!ok) return res.status(401).json({ error: "Email atau kata sandi salah." });
 
   await startSession(res, user.id);
   return res.json({ user: { id: user.id, email: user.email, name: user.name, role: user.role } });
