@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle, BrainCircuit, Check, Database, Download, FileCode, FileSpreadsheet, FolderOpen,
-  Loader2, LogOut, MessageSquare, Save, Search, Sparkles, Table as TableIcon,
+  Loader2, LogOut, MessageSquare, Save, Search, Sparkles, Table as TableIcon, UserPlus,
 } from 'lucide-react';
 import { api, ApiError } from './services/api';
 import { downloadCsv, downloadSpssSyntax } from './services/export';
@@ -15,6 +15,7 @@ import DataView from './components/DataView';
 import Charts from './components/Charts';
 import DescriptiveStats from './components/DescriptiveStats';
 import SavedDatasetsModal from './components/SavedDatasetsModal';
+import InviteCodesModal from './components/InviteCodesModal';
 
 const PROVIDER_KEY = 'datascout_provider';
 
@@ -33,6 +34,7 @@ const App: React.FC = () => {
   const [authChecked, setAuthChecked] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [allowRegistration, setAllowRegistration] = useState(true);
+  const [inviteRequired, setInviteRequired] = useState(false);
 
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [quota, setQuota] = useState<Quota | null>(null);
@@ -49,6 +51,7 @@ const App: React.FC = () => {
 
   const [savedDatasets, setSavedDatasets] = useState<DatasetSummary[]>([]);
   const [isSavedModalOpen, setIsSavedModalOpen] = useState(false);
+  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
 
@@ -74,6 +77,7 @@ const App: React.FC = () => {
       .then((result) => {
         setUser(result.user);
         setAllowRegistration(result.allowRegistration);
+        setInviteRequired(Boolean(result.inviteRequired));
       })
       .catch(handleError)
       .finally(() => setAuthChecked(true));
@@ -194,7 +198,7 @@ const App: React.FC = () => {
         {error && (
           <div className="bg-red-50 border-b border-red-200 text-red-700 px-4 py-3 text-center text-sm">{error}</div>
         )}
-        <AuthScreen allowRegistration={allowRegistration} onSignedIn={setUser} />
+        <AuthScreen allowRegistration={allowRegistration} inviteRequired={inviteRequired} onSignedIn={setUser} />
       </>
     );
   }
@@ -223,6 +227,16 @@ const App: React.FC = () => {
               <FolderOpen className="w-4 h-4" />
               <span className="hidden sm:inline">Dataset Saya ({savedDatasets.length})</span>
             </button>
+            {user.role === 'admin' && (
+              <button
+                onClick={() => setIsInviteModalOpen(true)}
+                className="flex items-center space-x-1 hover:text-blue-600 transition-colors"
+                aria-label="Kode undangan"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span className="hidden sm:inline">Undangan</span>
+              </button>
+            )}
             <span className="hidden md:inline border-l border-slate-200 pl-4 max-w-[160px] truncate">{user.name}</span>
             <button
               onClick={handleLogout}
@@ -530,6 +544,14 @@ const App: React.FC = () => {
         onLoad={handleLoadDataset}
         onDelete={handleDeleteDataset}
       />
+
+      {user.role === 'admin' && (
+        <InviteCodesModal
+          isOpen={isInviteModalOpen}
+          onClose={() => setIsInviteModalOpen(false)}
+          onError={handleError}
+        />
+      )}
     </div>
   );
 };

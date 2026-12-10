@@ -14,6 +14,8 @@ export const config = {
   isProduction: process.env.NODE_ENV === "production",
   databaseUrl: str("DATABASE_URL"),
   allowRegistration: str("ALLOW_REGISTRATION", "true") !== "false",
+  // New accounts need an invite code from the administrator unless this is set to false.
+  inviteRequired: str("INVITE_REQUIRED", "true") !== "false",
   dailySearchLimit: int("DAILY_SEARCH_LIMIT", 20),
   dailyDeepLimit: int("DAILY_DEEP_LIMIT", 5),
   dailyChatLimit: int("DAILY_CHAT_LIMIT", 50),

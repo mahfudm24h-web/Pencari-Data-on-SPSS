@@ -5,11 +5,34 @@ import { User } from '../types';
 
 interface Props {
   allowRegistration: boolean;
+  inviteRequired: boolean;
   onSignedIn: (user: User) => void;
 }
 
-const AuthScreen: React.FC<Props> = ({ allowRegistration, onSignedIn }) => {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+/** An invite link looks like https://<app>/?invite=K7QPM-W3ZRD. */
+function inviteFromUrl(): string {
+  try {
+    return new URLSearchParams(window.location.search).get('invite')?.trim().slice(0, 40) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function clearInviteFromUrl() {
+  try {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('invite')) return;
+    url.searchParams.delete('invite');
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  } catch {
+    // Not important if the address cannot be tidied.
+  }
+}
+
+const AuthScreen: React.FC<Props> = ({ allowRegistration, inviteRequired, onSignedIn }) => {
+  const [initialInvite] = useState(inviteFromUrl);
+  const [mode, setMode] = useState<'login' | 'register'>(initialInvite && allowRegistration ? 'register' : 'login');
+  const [inviteCode, setInviteCode] = useState(initialInvite);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -22,7 +45,10 @@ const AuthScreen: React.FC<Props> = ({ allowRegistration, onSignedIn }) => {
     setError(null);
     try {
       const { user } =
-        mode === 'login' ? await api.login(email, password) : await api.register(name, email, password);
+        mode === 'login'
+          ? await api.login(email, password)
+          : await api.register(name, email, password, inviteRequired ? inviteCode : undefined);
+      clearInviteFromUrl();
       onSignedIn(user);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Terjadi kesalahan. Silakan coba lagi.');
@@ -72,6 +98,24 @@ const AuthScreen: React.FC<Props> = ({ allowRegistration, onSignedIn }) => {
             />
             {mode === 'register' && <span className="block mt-1 text-xs font-normal text-slate-500">Minimal 8 karakter.</span>}
           </label>
+          {mode === 'register' && inviteRequired && (
+            <label className="block text-sm font-medium text-slate-700">
+              Kode undangan
+              <input
+                className={`${inputClass} mt-1 font-mono uppercase tracking-wider`}
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value)}
+                required
+                maxLength={40}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="XXXXX-XXXXX"
+              />
+              <span className="block mt-1 text-xs font-normal text-slate-500">
+                Pendaftaran hanya dengan undangan. Minta kode kepada administrator aplikasi.
+              </span>
+            </label>
+          )}
 
           {error && <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2 rounded-lg">{error}</div>}
 

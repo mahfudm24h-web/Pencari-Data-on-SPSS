@@ -2,7 +2,8 @@ import path from "node:path";
 import express from "express";
 import type { NextFunction, Request, Response } from "express";
 import rateLimit from "express-rate-limit";
-import { authRouter, loadUser, requireUser } from "./auth";
+import { adminRouter } from "./admin";
+import { authRouter, loadUser, requireAdmin, requireUser } from "./auth";
 import { fetchBpsDataset, listDomains, listPeriods, listSubjects, listVariables, MAX_PERIODS } from "./bps";
 import { recommendBps } from "./bpsRecommend";
 import { config } from "./config";
@@ -45,6 +46,7 @@ async function main() {
 
   app.use("/api", loadUser);
   app.use("/api/auth", authRouter);
+  app.use("/api/admin", requireUser, requireAdmin, adminRouter);
 
   app.get("/api/providers", requireUser, async (req, res) => {
     const used = await usageToday(req.user!.id);
