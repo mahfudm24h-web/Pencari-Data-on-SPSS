@@ -40,7 +40,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install pyreadstat
+      - run: python -m pip install pyreadstat pandas
       # `npm run build` type-checks and runs the tests first (prebuild).
       - run: npm run build
       - run: npm run test:deploy

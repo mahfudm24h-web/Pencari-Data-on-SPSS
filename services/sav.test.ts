@@ -194,7 +194,7 @@ test('buildSav keeps short names unique and reports what it cannot keep', () => 
 
 /**
  * Opens the file with pyreadstat (ReadStat), the library SPSS users read .sav files with in Python.
- * Skipped when pyreadstat is not installed, unless SAV_ORACLE=required (as in CI).
+ * It returns a pandas data frame, so both are needed. Skipped when they are not installed, unless SAV_ORACLE=required (as in CI).
  */
 const ORACLE = `
 import json, sys, pyreadstat
@@ -218,14 +218,14 @@ print(json.dumps({
 `;
 
 function hasPyreadstat(): boolean {
-  const probe = spawnSync('python3', ['-c', 'import pyreadstat'], { encoding: 'utf8' });
+  const probe = spawnSync('python3', ['-c', 'import pyreadstat, pandas'], { encoding: 'utf8' });
   return probe.status === 0;
 }
 
 test('pyreadstat reads the file back with labels and values', (t) => {
   if (!hasPyreadstat()) {
-    if (process.env.SAV_ORACLE === 'required') assert.fail('pyreadstat is not installed');
-    t.skip('pyreadstat is not installed');
+    if (process.env.SAV_ORACLE === 'required') assert.fail('pyreadstat or pandas is not installed');
+    t.skip('pyreadstat or pandas is not installed');
     return;
   }
   const dir = mkdtempSync(join(tmpdir(), 'sav-'));
