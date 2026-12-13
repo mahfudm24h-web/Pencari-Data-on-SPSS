@@ -1,7 +1,8 @@
 import { SPSSDataset, SPSSVariable } from '../types';
+import { buildSav } from './sav';
 
-function download(filename: string, content: string, mime: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: mime }));
+function download(filename: string, content: string | Uint8Array, mime: string) {
+  const url = URL.createObjectURL(new Blob([content as BlobPart], { type: mime }));
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
@@ -112,4 +113,11 @@ export function downloadCsv(dataset: SPSSDataset) {
 export function downloadSpssSyntax(dataset: SPSSDataset) {
   const base = fileBaseName(dataset.title);
   download(`${base}.sps`, '﻿' + buildSpssSyntax(dataset, `${base}.csv`), 'text/plain;charset=utf-8');
+}
+
+/** Downloads an SPSS data file (.sav). Returns notes on anything that could not be kept exactly. */
+export function downloadSav(dataset: SPSSDataset): string[] {
+  const { bytes, warnings } = buildSav(dataset);
+  download(`${fileBaseName(dataset.title)}.sav`, bytes, 'application/x-spss-sav');
+  return warnings;
 }
