@@ -1,7 +1,7 @@
 # SPSS DataScout AI
 
 Describe the data you need; an AI model searches the web for it and returns a dataset ready for SPSS
-(Variable View and Data View), with CSV and SPSS syntax (`.sps`) export.
+(Variable View and Data View), with export to an SPSS data file (`.sav`), CSV and SPSS syntax (`.sps`).
 
 - **Frontend:** React + Vite + Tailwind CSS
 - **Backend:** Node.js + Express (serves the API and the built frontend)
@@ -11,6 +11,11 @@ Describe the data you need; an AI model searches the web for it and returns a da
 - **BPS source (optional):** with a BPS WebAPI key, users can fetch official Statistics Indonesia figures
   directly (region → subject → variable → years), with no AI involved. An AI model can suggest which
   variables fit a plain-language request; it only chooses from the BPS catalogue.
+- **SPSS data file:** *Data SPSS (.sav)* writes a file that SPSS, PSPP, R (haven) and Python (pyreadstat) open
+  directly, with variable labels, value labels, measurement levels and the data sources in the file's notes.
+  It is built in the browser by [services/sav.ts](services/sav.ts), with no extra dependency. Text values are cut
+  at 255 bytes, and value labels are kept for numeric variables and short (8-byte) text codes; the app lists
+  anything it could not keep after the download.
 - **Also:** editable Variable View with value labels, a chart picker, descriptive statistics with skewness,
   and a research assistant that answers questions about the open dataset. The interface is in Indonesian.
 
@@ -46,7 +51,7 @@ code filled in). A code can be revoked at any time; accounts already made with i
 |---|---|
 | `npm run dev` | Development server with hot reload |
 | `npm run lint` | Type check |
-| `npm test` | Unit tests (number parsing, dataset validation, BPS response parsing, invite codes). With `TEST_DATABASE_URL` set to an empty, disposable PostgreSQL database it also tests sign-up with invite codes end to end. |
+| `npm test` | Unit tests (number parsing, dataset validation, BPS response parsing, invite codes, `.sav` files). If Python with `pyreadstat` is installed, the `.sav` test also opens the file with it (CI always does). With `TEST_DATABASE_URL` set to an empty, disposable PostgreSQL database it also tests sign-up with invite codes end to end. |
 | `npm run build` | Build the frontend (`dist/`) and server (`dist-server/`) |
 | `npm start` | Run the production build |
 
