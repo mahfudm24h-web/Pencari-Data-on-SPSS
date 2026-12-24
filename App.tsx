@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle, BrainCircuit, Check, Database, Download, FileCode, FileSpreadsheet, FolderOpen,
-  Loader2, LogOut, MessageSquare, Save, Search, Sparkles, Table as TableIcon, UserPlus,
+  KeyRound, Loader2, LogOut, MessageSquare, Save, Search, Sparkles, Table as TableIcon, UserPlus, Users,
 } from 'lucide-react';
 import { api, ApiError } from './services/api';
 import { downloadCsv, downloadSav, downloadSpssSyntax } from './services/export';
@@ -16,6 +16,8 @@ import Charts from './components/Charts';
 import DescriptiveStats from './components/DescriptiveStats';
 import SavedDatasetsModal from './components/SavedDatasetsModal';
 import InviteCodesModal from './components/InviteCodesModal';
+import UsersModal from './components/UsersModal';
+import ChangePasswordModal from './components/ChangePasswordModal';
 
 const PROVIDER_KEY = 'datascout_provider';
 
@@ -52,6 +54,8 @@ const App: React.FC = () => {
   const [savedDatasets, setSavedDatasets] = useState<DatasetSummary[]>([]);
   const [isSavedModalOpen, setIsSavedModalOpen] = useState(false);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [isUsersModalOpen, setIsUsersModalOpen] = useState(false);
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   /** Notes from the last .sav download, cleared when another dataset opens. */
@@ -86,8 +90,10 @@ const App: React.FC = () => {
       .finally(() => setAuthChecked(true));
   }, [handleError]);
 
+  const mustChangePassword = Boolean(user?.mustChangePassword);
   useEffect(() => {
-    if (!user) return;
+    // An account with a temporary password can do nothing until it is replaced.
+    if (!user || mustChangePassword) return;
     setError(null);
     refreshProviders().catch(handleError);
     api.listDatasets().then((r) => setSavedDatasets(r.datasets)).catch(handleError);
@@ -240,7 +246,25 @@ const App: React.FC = () => {
                 <span className="hidden sm:inline">Undangan</span>
               </button>
             )}
-            <span className="hidden md:inline border-l border-slate-200 pl-4 max-w-[160px] truncate">{user.name}</span>
+            {user.role === 'admin' && (
+              <button
+                onClick={() => setIsUsersModalOpen(true)}
+                className="flex items-center space-x-1 hover:text-blue-600 transition-colors"
+                aria-label="Kelola pengguna"
+              >
+                <Users className="w-4 h-4" />
+                <span className="hidden sm:inline">Pengguna</span>
+              </button>
+            )}
+            <button
+              onClick={() => setIsPasswordModalOpen(true)}
+              className="flex items-center space-x-1 border-l border-slate-200 pl-4 hover:text-blue-600 transition-colors"
+              aria-label="Ganti kata sandi"
+              title="Ganti kata sandi"
+            >
+              <KeyRound className="w-4 h-4" />
+              <span className="hidden md:inline max-w-[160px] truncate">{user.name}</span>
+            </button>
             <button
               onClick={handleLogout}
               className="flex items-center space-x-1 hover:text-red-600 transition-colors"
@@ -566,6 +590,23 @@ const App: React.FC = () => {
         onLoad={handleLoadDataset}
         onDelete={handleDeleteDataset}
       />
+
+      <ChangePasswordModal
+        isOpen={isPasswordModalOpen || mustChangePassword}
+        forced={mustChangePassword}
+        onClose={() => setIsPasswordModalOpen(false)}
+        onChanged={setUser}
+        onLogout={handleLogout}
+      />
+
+      {user.role === 'admin' && (
+        <UsersModal
+          isOpen={isUsersModalOpen}
+          currentUserId={user.id}
+          onClose={() => setIsUsersModalOpen(false)}
+          onError={handleError}
+        />
+      )}
 
       {user.role === 'admin' && (
         <InviteCodesModal

@@ -47,11 +47,19 @@ top bar: choose how many times a code may be used (default 1) and for how many d
 limit), then share the code or its link (`https://<APP_DOMAIN>/?invite=CODE`, which opens sign-up with the
 code filled in). A code can be revoked at any time; accounts already made with it keep working.
 
+The administrator can also **create accounts directly** from **Pengguna** in the top bar: enter a name and
+email, and the app shows a temporary password once (with a button to copy a ready-to-send message). The
+person must replace it with their own password at first sign-in. From the same screen the administrator
+can reset a password, deactivate or reactivate an account (signing it out at once), promote or demote
+administrators, delete an account with its data, and see each person's usage. The app never lets the last
+active administrator be removed or lock themselves out. Everyone can change their own password from their
+name in the top bar.
+
 | Command | What it does |
 |---|---|
 | `npm run dev` | Development server with hot reload |
 | `npm run lint` | Type check |
-| `npm test` | Unit tests (number parsing, dataset validation, BPS response parsing, invite codes, `.sav` files). If Python with `pyreadstat` is installed, the `.sav` test also opens the file with it (CI always does). With `TEST_DATABASE_URL` set to an empty, disposable PostgreSQL database it also tests sign-up with invite codes end to end. |
+| `npm test` | Unit tests (number parsing, dataset validation, BPS response parsing, invite codes, account rules, `.sav` files). If Python with `pyreadstat` is installed, the `.sav` test also opens the file with it (CI always does). With `TEST_DATABASE_URL` set to an empty, disposable PostgreSQL database it also tests sign-up with invite codes and account management end to end. |
 | `npm run build` | Build the frontend (`dist/`) and server (`dist-server/`) |
 | `npm start` | Run the production build |
 

@@ -55,6 +55,25 @@ export interface User {
   email: string;
   name: string;
   role: 'user' | 'admin';
+  /** True while the account still has the temporary password an administrator gave it. */
+  mustChangePassword?: boolean;
+}
+
+/** An account as the administrator sees it, with usage figures. */
+export interface ManagedUser {
+  id: number;
+  email: string;
+  name: string;
+  role: 'user' | 'admin';
+  isActive: boolean;
+  mustChangePassword: boolean;
+  createdAt: string;
+  lastActiveAt: string | null;
+  searchesToday: number;
+  chatsToday: number;
+  searchesTotal: number;
+  chatsTotal: number;
+  datasets: number;
 }
 
 export interface InviteCode {
