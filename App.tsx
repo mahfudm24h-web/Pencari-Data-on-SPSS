@@ -4,7 +4,7 @@ import {
   KeyRound, Loader2, LogOut, MessageSquare, Save, Search, Sparkles, Table as TableIcon, UserPlus, Users,
 } from 'lucide-react';
 import { api, ApiError } from './services/api';
-import { downloadCsv, downloadSpssSyntax } from './services/export';
+import { downloadCsv, downloadSav, downloadSpssSyntax } from './services/export';
 import { DatasetSummary, ProviderInfo, Quota, SearchMode, SPSSDataset, User } from './types';
 import BpsPanel from './components/BpsPanel';
 import ChatAssistant from './components/ChatAssistant';
@@ -58,6 +58,9 @@ const App: React.FC = () => {
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  /** Notes from the last .sav download, cleared when another dataset opens. */
+  const [savNotes, setSavNotes] = useState<string[]>([]);
+  useEffect(() => setSavNotes([]), [dataset?.title, dataset?.retrievedAt]);
 
   // A 401 on any call means the session ended; drop back to the sign-in screen.
   const handleError = useCallback((err: unknown) => {
@@ -430,6 +433,14 @@ const App: React.FC = () => {
                   </button>
                 )}
                 <button
+                  onClick={() => setSavNotes(downloadSav(dataset))}
+                  title="Berkas data SPSS yang langsung dibuka di SPSS, PSPP, R, atau Python, lengkap dengan label variabel dan label nilai"
+                  className="flex items-center space-x-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-lg transition-colors shadow-sm"
+                >
+                  <Database className="w-4 h-4" />
+                  <span>Data SPSS (.sav)</span>
+                </button>
+                <button
                   onClick={() => downloadSpssSyntax(dataset)}
                   title="Sintaks SPSS yang mengimpor CSV beserta label dan tingkat pengukuran"
                   className="flex items-center space-x-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-lg transition-colors shadow-sm"
@@ -446,6 +457,17 @@ const App: React.FC = () => {
                 </button>
               </div>
             </div>
+
+            {savNotes.length > 0 && (
+              <div role="status" className="text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-4 py-3">
+                <p className="font-medium">Berkas .sav sudah diunduh, dengan catatan:</p>
+                <ul className="mt-1 list-disc pl-5 space-y-0.5">
+                  {savNotes.map((note, i) => (
+                    <li key={i}>{note}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {dataset.provider === 'bps' ? (
               <div className="flex items-start gap-3 text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-3">
