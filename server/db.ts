@@ -62,6 +62,9 @@ CREATE TABLE IF NOT EXISTS invite_codes (
 );
 -- Which invite an account signed up with (empty for the administrator and older accounts).
 ALTER TABLE users ADD COLUMN IF NOT EXISTS invite_code_id INTEGER REFERENCES invite_codes(id) ON DELETE SET NULL;
+-- A deactivated account cannot sign in. An account with a temporary password must change it first.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT false;
 `;
 
 /** Creates tables if missing. Retries while the database container is still starting. */
